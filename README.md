@@ -6,6 +6,26 @@ A customer sends a voice note or text in their language. The owner reads it in t
 
 Built for the Sarvam AI Year-End Hackathon 2026.
 
+## What it does
+
+- **Voice or text in any language**, transcribed and translated for the owner
+- **Intent, lead and appointment capture** from natural speech
+- **Owner approves every reply**, written in English or Hindi
+- **Reply goes back as a voice note** in the customer's language
+- **One-tap booking decision** drafts the confirmation or a polite decline
+- **Live 3D voice orb** that reacts to the microphone and the spoken reply
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Customer voice note] -->|Saaras v4| B[Transcript]
+  B -->|Sarvam 105B| C[Translation, intent, lead, booking, draft]
+  C --> D{Owner approves}
+  D -->|Sarvam 105B| E[Customer's language]
+  E -->|Bulbul v4 Flash| F[Voice reply]
+```
+
 ## Sarvam products
 
 | Product | Used for |
@@ -37,10 +57,14 @@ No key yet? Set `SARVAM_MOCK=1` for clearly labelled fake responses.
 
 Tests: `cd backend && python -m pytest`
 
+## Tech
+
+React, TypeScript, Tailwind CSS, Three.js, FastAPI, SQLite.
+
 ## Design
 
 Channels feed one common inbound path. `engine.py` knows nothing about channels or the database, and `sarvam.py` is the only provider-specific file. The model only proposes; the server validates, and the owner approves replies and appointments.
 
 ## Current limits
 
-Channels are simulated. Voice notes are up to 30 seconds. There is no login, so do not expose it publicly with a real API key.
+Channels are simulated. The voice flow has been tested end to end in Hindi. Spoken replies cover 11 languages. Voice notes are up to 30 seconds. There is no login, so do not expose it publicly with a real API key.
