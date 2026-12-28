@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Conversation, type State } from './api'
 import { useRecorder } from './useRecorder'
+import Orb from './Orb'
 import VoicePlayer from './VoicePlayer'
 
-const card = 'rounded-2xl border border-white/10 bg-white/[0.04] p-4 shadow-lg shadow-black/20 backdrop-blur'
+const card = 'tilt rounded-2xl border border-white/10 bg-white/[0.04] p-4 shadow-lg shadow-black/20 backdrop-blur'
 const input = 'w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-indigo-400'
 const button = 'rounded-xl bg-indigo-500 px-4 py-2 text-sm font-medium hover:bg-indigo-400 disabled:opacity-40'
 const languages: Record<string, string> = { 'en-IN': 'English', 'hi-IN': 'Hindi', 'bn-IN': 'Bengali', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'pa-IN': 'Punjabi', 'or-IN': 'Odia' }
@@ -56,7 +57,7 @@ export default function App() {
         {state.mock && <span className="rounded-full bg-amber-400/15 px-3 py-1 text-xs text-amber-300">Mock mode: AI responses are fake</span>}
         <div className="ml-auto flex gap-2 text-center">
           {[['Conversations', state.conversations.length], ['Leads', state.leads.length], ['Pending', pending]].map(([label, n]) => (
-            <div key={label} className="min-w-24 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2"><div className="text-xl font-semibold">{n}</div><div className="text-xs text-slate-400">{label}</div></div>
+            <div key={label} className="tilt min-w-24 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2"><div className="text-xl font-semibold">{n}</div><div className="text-xs text-slate-400">{label}</div></div>
           ))}
         </div>
       </header>
@@ -65,7 +66,7 @@ export default function App() {
       <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_1fr_300px]">
         <aside className="flex min-h-0 flex-col gap-4">
           <Simulator busy={busy} convo={convo} run={run} onError={setError} onSent={setSelected} />
-          <div className={`${card} min-h-0 flex-1 overflow-y-auto`}>
+          <div className={`${card} flat min-h-0 flex-1 overflow-y-auto`}>
             <h2 className="mb-2 text-sm font-medium">Inbox</h2>
             {state.conversations.map((c) => (
               <button key={c.id} onClick={() => setSelected(c.id)} className={`mb-1 block w-full rounded-xl px-3 py-2 text-left ${c.id === selected ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}>
@@ -82,9 +83,12 @@ export default function App() {
           </div>
         </aside>
 
-        <section className={`${card} flex min-h-[420px] flex-col`}>
+        <section className="flex min-h-[640px] flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-4 shadow-2xl shadow-indigo-950/50 backdrop-blur lg:min-h-0">
+          <div className={convo ? 'h-48 shrink-0' : 'min-h-72 flex-1'}>
+            <Orb busy={busy} language={convo && (languages[convo.language] ?? convo.language)} />
+          </div>
           {convo ? <Thread key={convo.id} convo={convo} busy={busy} run={run} onError={setError} />
-            : <p className="m-auto text-sm text-slate-500">Select a conversation</p>}
+            : <p className="py-3 text-center text-sm text-slate-400">Record a voice note to watch it come alive</p>}
         </section>
 
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
@@ -147,7 +151,7 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
   const recorder = useRecorder(send, onError)
 
   return (
-    <form className={`${card} space-y-2`} onSubmit={async (e) => { e.preventDefault(); if (text.trim() && await send()) setText('') }}>
+    <form className={`${card} flat space-y-2`} onSubmit={async (e) => { e.preventDefault(); if (text.trim() && await send()) setText('') }}>
       <div className="flex justify-between">
         <h2 className="text-sm font-medium">Customer (simulated)</h2>
         {convo && <label className="text-xs text-slate-400"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /> new chat</label>}
@@ -175,6 +179,8 @@ function Thread({ convo, busy, run, onError }: { convo: Conversation; busy: bool
   const [voice, setVoice] = useState(true)
   useEffect(() => setDraft(convo.draft_owner ?? ''), [convo.draft_owner])
   const language = languages[convo.language] ?? convo.language
+  // Only voice notes that arrive while this chat is open play by themselves
+  const seen = useRef(Math.max(0, ...convo.messages.map((m) => m.id)))
 
   return (
     <>
@@ -189,7 +195,7 @@ function Thread({ convo, busy, run, onError }: { convo: Conversation; busy: bool
           <div key={m.id} className={`bubble w-fit max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.sender === 'business' ? 'ml-auto rounded-br-sm bg-gradient-to-br from-indigo-500/35 to-fuchsia-500/20' : 'rounded-bl-sm bg-white/10'}`}>
             <p>{m.owner_text}</p>
             <p className="mt-1 text-xs text-slate-400">{m.is_voice ? '🎙 ' : ''}{m.text}</p>
-            {m.audio && <VoicePlayer audio={m.audio} />}
+            {m.audio && <VoicePlayer audio={m.audio} autoPlay={m.id > seen.current} />}
           </div>
         ))}
       </div>
@@ -216,7 +222,7 @@ function BusinessForm({ business, busy, run }: { business: State['business']; bu
   const [form, setForm] = useState(business)
   const { name, profile, owner_language } = form
   return (
-    <details className={card}>
+    <details className={`${card} flat`}>
       <summary className="cursor-pointer text-sm font-medium">Business setup</summary>
       <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => api('/business', 'PUT', { name, profile, owner_language })) }}>
         <input aria-label="Business name" className={input} value={name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
