@@ -4,7 +4,7 @@ import { envelope, setStage } from './stage'
 const COUNT = 32
 const flat = Array.from({ length: 200 }, () => 0.4)
 
-export default function VoicePlayer({ audio, autoPlay }: { audio: string; autoPlay?: boolean }) {
+export default function VoicePlayer({ audio, autoPlay, type = 'audio/wav' }: { audio: string; autoPlay?: boolean; type?: string }) {
   const ref = useRef<HTMLAudioElement>(null)
   const [wave, setWave] = useState(flat)
   const [playing, setPlaying] = useState(false)
@@ -26,7 +26,7 @@ export default function VoicePlayer({ audio, autoPlay }: { audio: string; autoPl
     <div className="mt-2 flex w-64 max-w-full items-center gap-3">
       <audio
         ref={ref}
-        src={`data:audio/wav;base64,${audio}`}
+        src={`data:${type};base64,${audio}`}
         onPlay={() => {
           setPlaying(true)
           setStage('speaking', () => {

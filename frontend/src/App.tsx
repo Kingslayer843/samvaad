@@ -148,7 +148,14 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
       onSent(result.conversation_id)
     })
   }
-  const recorder = useRecorder(send, onError)
+  // A finished recording waits here until the customer listens and decides
+  const [preview, setPreview] = useState<{ clip: Blob; audio: string } | null>(null)
+  const recorder = useRecorder((clip) => {
+    const reader = new FileReader()
+    reader.onload = () => setPreview({ clip, audio: String(reader.result).split(',')[1] })
+    reader.readAsDataURL(clip)
+  }, onError)
+  useEffect(() => setPreview(null), [convo?.id])
 
   return (
     <form className={`${card} flat space-y-2`} onSubmit={async (e) => { e.preventDefault(); if (text.trim() && await send()) setText('') }}>
@@ -164,11 +171,23 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
           </select>
         </div>
       )}
+      {preview ? (
+        <div className="bubble rounded-xl border border-indigo-400/30 bg-indigo-500/10 p-3">
+          <p className="text-xs text-slate-300">Listen before you send</p>
+          <VoicePlayer key={preview.audio.length} audio={preview.audio} type={preview.clip.type.split(';')[0] || 'audio/webm'} />
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={busy} className={button} onClick={async () => { if (await send(preview.clip)) setPreview(null) }}>Send voice note</button>
+            <button type="button" disabled={busy} className={`${button} !bg-slate-700`} onClick={() => { setPreview(null); void recorder.toggle() }}>Re-record</button>
+            <button type="button" disabled={busy} className="px-2 text-xs text-slate-400 hover:text-red-300" onClick={() => setPreview(null)}>Delete</button>
+          </div>
+        </div>
+      ) : (<>
       <textarea aria-label="Customer message" className={input} rows={2} placeholder="Type in any language" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="flex gap-2">
         <button className={button} disabled={busy || !text.trim()}>Send</button>
-        <button type="button" onClick={recorder.toggle} disabled={busy} className={`${button} ${recorder.recording ? '!bg-red-500' : '!bg-slate-700'}`}>{recorder.recording ? 'Stop and send' : 'Record voice note'}</button>
+        <button type="button" onClick={recorder.toggle} disabled={busy} className={`${button} ${recorder.recording ? '!bg-red-500' : '!bg-slate-700'}`}>{recorder.recording ? 'Stop recording' : 'Record voice note'}</button>
       </div>
+      </>)}
       {busy && <p className="animate-pulse text-xs text-indigo-300">Working…</p>}
     </form>
   )

@@ -6,6 +6,8 @@ A customer sends a voice note or text in their language. The owner reads it in t
 
 Built for the Sarvam AI Year-End Hackathon 2026.
 
+![Samvaad: a Hindi voice note, translated for the owner and answered in Hindi](screenshot.png)
+
 ## What it does
 
 - **Voice or text in any language**, transcribed and translated for the owner
