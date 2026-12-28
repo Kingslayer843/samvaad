@@ -131,7 +131,7 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
   const [fresh, setFresh] = useState(false)
   const target = fresh ? undefined : convo
 
-  async function send(clip?: Blob) {
+  async function send(clip?: Blob, heard?: { text?: string; language?: string | null }) {
     return run(async () => {
       let result: { conversation_id: number }
       if (clip) {
@@ -140,6 +140,8 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
         form.append('customer_name', name || 'Guest')
         form.append('channel', channel)
         if (target) form.append('conversation_id', String(target.id))
+        if (heard?.text) form.append('transcript', heard.text)
+        if (heard?.language) form.append('language', heard.language)
         result = await api('/messages/voice', 'POST', form)
       } else {
         result = await api('/messages/text', 'POST', { text, channel, customer_name: name || 'Guest', conversation_id: target?.id })
@@ -149,10 +151,21 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
     })
   }
   // A finished recording waits here until the customer listens and decides
-  const [preview, setPreview] = useState<{ clip: Blob; audio: string } | null>(null)
+  const [preview, setPreview] = useState<{ clip: Blob; audio: string; text?: string; language?: string | null; error?: string } | null>(null)
   const recorder = useRecorder((clip) => {
     const reader = new FileReader()
-    reader.onload = () => setPreview({ clip, audio: String(reader.result).split(',')[1] })
+    reader.onload = async () => {
+      setPreview({ clip, audio: String(reader.result).split(',')[1] })
+      // Ignore the answer if this recording was deleted or replaced meanwhile
+      const update = (found: object) => setPreview((p) => (p?.clip === clip ? { ...p, ...found } : p))
+      const form = new FormData()
+      form.append('file', clip, clip.type.includes('mp4') ? 'note.mp4' : 'note.webm')
+      try {
+        update(await api<{ text: string; language: string | null }>('/transcribe', 'POST', form))
+      } catch (e) {
+        update({ error: (e as Error).message })
+      }
+    }
     reader.readAsDataURL(clip)
   }, onError)
   useEffect(() => setPreview(null), [convo?.id])
@@ -175,8 +188,11 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
         <div className="bubble rounded-xl border border-indigo-400/30 bg-indigo-500/10 p-3">
           <p className="text-xs text-slate-300">Listen before you send</p>
           <VoicePlayer key={preview.audio.length} audio={preview.audio} type={preview.clip.type.split(';')[0] || 'audio/webm'} />
+          <p aria-live="polite" className={`mt-2 text-sm ${preview.error ? 'text-red-300' : preview.text ? 'text-slate-100' : 'animate-pulse text-indigo-300'}`}>
+            {preview.error ?? preview.text ?? 'Transcribing…'}
+          </p>
           <div className="mt-3 flex gap-2">
-            <button type="button" disabled={busy} className={button} onClick={async () => { if (await send(preview.clip)) setPreview(null) }}>Send voice note</button>
+            <button type="button" disabled={busy || (!preview.text && !preview.error)} className={button} onClick={async () => { if (await send(preview.clip, preview)) setPreview(null) }}>Send voice note</button>
             <button type="button" disabled={busy} className={`${button} !bg-slate-700`} onClick={() => { setPreview(null); void recorder.toggle() }}>Re-record</button>
             <button type="button" disabled={busy} className="px-2 text-xs text-slate-400 hover:text-red-300" onClick={() => setPreview(null)}>Delete</button>
           </div>

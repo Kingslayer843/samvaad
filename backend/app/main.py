@@ -100,16 +100,38 @@ def text_message(body: TextIn):
     return receive(body.text, body.channel, body.customer_name, body.conversation_id, False, None)
 
 
-@app.post("/api/messages/voice")
-def voice_message(file: UploadFile = File(...), channel: Channel = Form("whatsapp"),
-                  customer_name: str = Form("Guest"), conversation_id: int | None = Form(None)):
+def read_note(file: UploadFile) -> bytes:
     audio = file.file.read(5_000_001)
     if not audio or len(audio) > 5_000_000:
         raise HTTPException(400, "Voice note must be between 1 byte and 5 MB")
-    text, language = sarvam.transcribe(audio, file.filename or "note.webm",
+    return audio
+
+
+def hear(file: UploadFile) -> tuple[str, str | None]:
+    text, language = sarvam.transcribe(read_note(file), file.filename or "note.webm",
                                        file.content_type or "audio/webm")
     if not text.strip():
         raise HTTPException(422, "No speech was heard in that recording")
+    return text, language
+
+
+@app.post("/api/transcribe")
+def preview_transcript(file: UploadFile = File(...)):
+    """What was heard, shown to the customer before the note is sent."""
+    text, language = hear(file)
+    return {"text": text, "language": language}
+
+
+@app.post("/api/messages/voice")
+def voice_message(file: UploadFile = File(...), channel: Channel = Form("whatsapp"),
+                  customer_name: str = Form("Guest"), conversation_id: int | None = Form(None),
+                  transcript: str | None = Form(None, max_length=2000), language: str | None = Form(None)):
+    # Reuse the previewed transcript, so what was shown is what gets sent
+    if transcript and transcript.strip():
+        read_note(file)
+        text = transcript
+    else:
+        text, language = hear(file)
     return receive(text, channel, customer_name[:60], conversation_id, True, language)
 
 
