@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import time
 
 import httpx
 
@@ -25,10 +26,21 @@ def _post(path: str, **kwargs) -> dict:
     key = os.getenv("SARVAM_API_KEY")
     if not key:
         raise SarvamError("SARVAM_API_KEY is not set in backend/.env")
-    try:
-        res = httpx.post(BASE + path, headers={"api-subscription-key": key}, timeout=60, **kwargs)
-    except httpx.HTTPError as exc:
-        raise SarvamError(f"Could not reach Sarvam: {exc}") from exc
+    # One retry: these calls change nothing on Sarvam's side, and most failures are brief
+    for attempt in (1, 2):
+        try:
+            res = httpx.post(BASE + path, headers={"api-subscription-key": key}, timeout=60, **kwargs)
+        except httpx.ConnectError as exc:
+            if attempt == 2:
+                raise SarvamError("Could not reach Sarvam. Check your internet and try again.") from exc
+        except httpx.HTTPError as exc:
+            raise SarvamError("Sarvam took too long to answer. Please try again.") from exc
+        else:
+            if res.status_code not in (429, 502, 503, 504) or attempt == 2:
+                break
+        time.sleep(1.5)
+    if res.status_code == 429:
+        raise SarvamError("Sarvam is busy (rate limit). Wait a few seconds and try again.")
     if res.status_code >= 400:
         raise SarvamError(f"Sarvam {path} returned {res.status_code}: {res.text[:300]}")
     return res.json()
@@ -64,7 +76,11 @@ def chat_json(system: str, user: str) -> dict:
         "temperature": 0.2,
         "max_tokens": 1500,
     })
-    return parse_json(data["choices"][0]["message"]["content"])
+    try:
+        content = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise SarvamError("Sarvam sent an unexpected reply. Please try again.") from exc
+    return parse_json(content)
 
 
 def speak(text: str, language: str) -> str | None:
@@ -75,6 +91,9 @@ def speak(text: str, language: str) -> str | None:
     body = {"text": text[:2500], "target_language_code": language, "model": "bulbul:v4-flash"}
     if language in SPEAKERS:
         body["speaker"] = SPEAKERS[language]
-    audio = _post("/text-to-speech", json=body)["audios"][0]
+    audios = _post("/text-to-speech", json=body).get("audios")
+    if not audios:
+        raise SarvamError("Sarvam returned no audio")
+    audio = audios[0]
     base64.b64decode(audio[:16])  # fail early if it is not base64
     return audio

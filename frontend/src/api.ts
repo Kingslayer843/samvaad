@@ -10,6 +10,8 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: obje
     method,
     headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
     body: form ? body : body && JSON.stringify(body),
+  }).catch(() => {
+    throw new Error('Cannot reach the server. Is the backend running?')
   })
   if (!res.ok) {
     const detail = (await res.json().catch(() => null))?.detail

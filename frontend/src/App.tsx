@@ -15,6 +15,13 @@ const channels: Record<string, { label: string; style: string }> = {
   voice: { label: 'Voice', style: 'bg-amber-500/15 text-amber-300' },
 }
 
+function sendOnEnter(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+  e.preventDefault()
+  const submit = e.currentTarget.form?.querySelector<HTMLButtonElement>('button:not([type=button])')
+  if (submit && !submit.disabled) submit.click()
+}
+
 function Avatar({ name }: { name: string }) {
   return <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-sm font-semibold">{name.slice(0, 1).toUpperCase()}</span>
 }
@@ -43,7 +50,12 @@ export default function App() {
     }
   }
 
-  if (!state) return <p className="p-10 text-slate-400">{error || 'Loading…'}</p>
+  if (!state) return (
+    <div className="p-10 text-slate-400">
+      <p>{error || 'Loading…'}</p>
+      {error && <button className={`${button} mt-3 text-white`} onClick={() => run(async () => {})}>Try again</button>}
+    </div>
+  )
   const convo = state.conversations.find((c) => c.id === selected)
   const pending = state.appointments.filter((a) => a.status === 'pending').length
 
@@ -61,7 +73,12 @@ export default function App() {
           ))}
         </div>
       </header>
-      {error && <p role="alert" className="rounded-xl bg-red-500/15 px-4 py-2 text-sm text-red-300">{error}</p>}
+      {error && (
+        <div role="alert" className="flex items-start gap-3 rounded-xl bg-red-500/15 px-4 py-2 text-sm text-red-300">
+          <p className="flex-1">{error}</p>
+          <button onClick={() => setError('')} aria-label="Dismiss error" className="hover:text-white">✕</button>
+        </div>
+      )}
 
       <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_1fr_300px]">
         <aside className="flex min-h-0 flex-col gap-4">
@@ -94,9 +111,9 @@ export default function App() {
         <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto">
           <div className={card}>
             <h2 className="mb-2 text-sm font-medium">Appointment requests</h2>
-            {state.appointments.map((a) => (
+            {[...state.appointments].sort((x, y) => Number(y.status === 'pending') - Number(x.status === 'pending') || y.id - x.id).map((a) => (
               <div key={a.id} className="mb-3 text-sm">
-                <p>{state.conversations.find((c) => c.id === a.conversation_id)?.customer_name} · {a.when_text ?? 'time not given'}</p>
+                <button onClick={() => setSelected(a.conversation_id)} className="text-left hover:text-indigo-300">{state.conversations.find((c) => c.id === a.conversation_id)?.customer_name} · {a.when_text ?? 'time not given'}</button>
                 {a.status === 'pending' ? (
                   <div className="mt-1 flex gap-2">
                     {(['approved', 'declined'] as const).map((status) => (
@@ -198,10 +215,10 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
           </div>
         </div>
       ) : (<>
-      <textarea aria-label="Customer message" className={input} rows={2} placeholder="Type in any language" value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea aria-label="Customer message" className={input} rows={2} placeholder="Type in any language (Enter to send)" onKeyDown={sendOnEnter} value={text} onChange={(e) => setText(e.target.value)} />
       <div className="flex gap-2">
         <button className={button} disabled={busy || !text.trim()}>Send</button>
-        <button type="button" onClick={recorder.toggle} disabled={busy} className={`${button} ${recorder.recording ? '!bg-red-500' : '!bg-slate-700'}`}>{recorder.recording ? 'Stop recording' : 'Record voice note'}</button>
+        <button type="button" onClick={recorder.toggle} disabled={busy} className={`${button} ${recorder.recording ? '!bg-red-500' : '!bg-slate-700'}`}>{recorder.recording ? `Stop · 0:${String(recorder.seconds).padStart(2, '0')} / 0:29` : 'Record voice note'}</button>
       </div>
       </>)}
       {busy && <p className="animate-pulse text-xs text-indigo-300">Working…</p>}
@@ -217,6 +234,9 @@ function Thread({ convo, busy, run, onError }: { convo: Conversation; busy: bool
   // Only voice notes that arrive while this chat is open play by themselves
   const seen = useRef(Math.max(0, ...convo.messages.map((m) => m.id)))
 
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' }) }, [convo.messages.length])
+
   return (
     <>
       <div className="mb-3 flex items-center gap-2 border-b border-white/10 pb-3 text-xs">
@@ -225,7 +245,7 @@ function Thread({ convo, busy, run, onError }: { convo: Conversation; busy: bool
         <span className="rounded-full bg-white/10 px-2 py-0.5">{language}</span>
         <span className="rounded-full bg-indigo-500/20 px-2 py-0.5">{convo.intent}</span>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+      <div ref={list} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         {convo.messages.map((m) => (
           <div key={m.id} className={`bubble w-fit max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.sender === 'business' ? 'ml-auto rounded-br-sm bg-gradient-to-br from-indigo-500/35 to-fuchsia-500/20' : 'rounded-bl-sm bg-white/10'}`}>
             <p>{m.owner_text}</p>
@@ -243,7 +263,7 @@ function Thread({ convo, busy, run, onError }: { convo: Conversation; busy: bool
         })
       }}>
         <label className="text-xs text-slate-400" htmlFor="reply">{convo.draft_owner ? 'AI suggestion: edit or approve' : 'Your reply'} · will be sent in {language}</label>
-        <textarea id="reply" className={input} rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <textarea id="reply" onKeyDown={sendOnEnter} className={input} rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <div className="flex items-center gap-4">
           <button className={button} disabled={busy || !draft.trim()}>Approve and send</button>
           <label className="text-xs text-slate-400"><input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} /> send as voice note</label>
