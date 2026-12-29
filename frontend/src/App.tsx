@@ -9,12 +9,6 @@ const input = 'w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2 t
 const button = 'rounded-xl bg-indigo-500 px-4 py-2 text-sm font-medium hover:bg-indigo-400 disabled:opacity-40'
 const languages: Record<string, string> = { 'en-IN': 'English', 'hi-IN': 'Hindi', 'bn-IN': 'Bengali', 'ta-IN': 'Tamil', 'te-IN': 'Telugu', 'gu-IN': 'Gujarati', 'kn-IN': 'Kannada', 'ml-IN': 'Malayalam', 'mr-IN': 'Marathi', 'pa-IN': 'Punjabi', 'or-IN': 'Odia' }
 
-const channels: Record<string, { label: string; style: string }> = {
-  whatsapp: { label: 'WhatsApp', style: 'bg-emerald-500/15 text-emerald-300' },
-  webchat: { label: 'Web chat', style: 'bg-sky-500/15 text-sky-300' },
-  voice: { label: 'Voice', style: 'bg-amber-500/15 text-amber-300' },
-}
-
 function sendOnEnter(e: React.KeyboardEvent<HTMLTextAreaElement>) {
   if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
   e.preventDefault()
@@ -90,7 +84,7 @@ export default function App() {
                 <div className="flex items-center gap-3">
                   <Avatar name={c.customer_name} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex justify-between text-sm"><span>{c.customer_name}</span><span className={`rounded-full px-2 text-[10px] leading-5 ${channels[c.channel]?.style}`}>{channels[c.channel]?.label ?? c.channel}</span></div>
+                    <div className="flex justify-between text-sm"><span>{c.customer_name}</span></div>
                     <div className="truncate text-xs text-slate-400">{c.messages.at(-1)?.owner_text}</div>
                   </div>
                 </div>
@@ -143,7 +137,6 @@ type Run = (action: () => Promise<unknown>) => Promise<boolean>
 
 function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo?: Conversation; run: Run; onError: (m: string) => void; onSent: (id: number) => void }) {
   const [name, setName] = useState('Priya')
-  const [channel, setChannel] = useState('whatsapp')
   const [text, setText] = useState('')
   const [fresh, setFresh] = useState(false)
   const target = fresh ? undefined : convo
@@ -155,13 +148,13 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
         const form = new FormData()
         form.append('file', clip, clip.type.includes('mp4') ? 'note.mp4' : 'note.webm')
         form.append('customer_name', name || 'Guest')
-        form.append('channel', channel)
+        form.append('channel', 'whatsapp')
         if (target) form.append('conversation_id', String(target.id))
         if (heard?.text) form.append('transcript', heard.text)
         if (heard?.language) form.append('language', heard.language)
         result = await api('/messages/voice', 'POST', form)
       } else {
-        result = await api('/messages/text', 'POST', { text, channel, customer_name: name || 'Guest', conversation_id: target?.id })
+        result = await api('/messages/text', 'POST', { text, channel: 'whatsapp', customer_name: name || 'Guest', conversation_id: target?.id })
       }
       setFresh(false)
       onSent(result.conversation_id)
@@ -194,12 +187,7 @@ function Simulator({ busy, convo, run, onError, onSent }: { busy: boolean; convo
         {convo && <label className="text-xs text-slate-400"><input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /> new chat</label>}
       </div>
       {target ? <p className="text-xs text-slate-400">Replying as {target.customer_name}</p> : (
-        <div className="flex gap-2">
-          <input aria-label="Customer name" className={input} value={name} onChange={(e) => setName(e.target.value)} />
-          <select aria-label="Channel" className={input} value={channel} onChange={(e) => setChannel(e.target.value)}>
-            <option value="whatsapp">WhatsApp</option><option value="webchat">Web chat</option><option value="voice">Voice</option>
-          </select>
-        </div>
+        <input aria-label="Customer name" className={input} value={name} onChange={(e) => setName(e.target.value)} />
       )}
       {preview ? (
         <div className="bubble rounded-xl border border-indigo-400/30 bg-indigo-500/10 p-3">
